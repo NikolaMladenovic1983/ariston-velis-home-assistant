@@ -15,9 +15,6 @@ export { pickLanguage };
 
 export const DASH = "/bojler-dash";
 const THEME = "Bojler";
-// booked on the hour of heating (see bojler-cards.js SERIES)
-const ENERGY_TOTAL = "ariston_schedule:energy_total";
-const COST_TOTAL = "ariston_schedule:cost_total";
 
 /** Replace {name} placeholders. */
 const fmt = (s, p = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m));
@@ -45,15 +42,15 @@ export function buildDashboard(T, currency, lang) {
       data: { value: v },
     }),
   }));
-  const stat = (entity, name, icon, period) => ({
-    type: "statistic",
-    entity,
-    name,
+  const total = (metric, title, icon, period) => ({
+    type: "custom:bojler-total-card",
+    metric,
+    period,
+    title,
     icon,
-    stat_type: "change",
-    period: { calendar: { period } },
+    language: lang,
     grid_options: { columns: 6 },
-    tap_action: nav("potrosnja"),
+    navigation_path: `${DASH}/potrosnja`,
   });
   const modeBadge = (mode, icon) => ({
     type: "entity",
@@ -138,10 +135,10 @@ export function buildDashboard(T, currency, lang) {
             badges: [{ type: "entity", entity: "sensor.bojler_raspored_udeo_jeftine_tarife_24h", name: T.cheap_24h,
                        show_name: true, show_state: true, color: "green" }],
           }),
-          stat(COST_TOTAL, T.today, "mdi:cash", "day"),
-          stat(ENERGY_TOTAL, T.today, "mdi:lightning-bolt", "day"),
-          stat(COST_TOTAL, T.this_month, "mdi:cash-multiple", "month"),
-          stat(ENERGY_TOTAL, T.this_month, "mdi:lightning-bolt", "month"),
+          total("cost", T.today, "mdi:cash", "day"),
+          total("kwh", T.today, "mdi:lightning-bolt", "day"),
+          total("cost", T.this_month, "mdi:cash-multiple", "month"),
+          total("kwh", T.this_month, "mdi:lightning-bolt", "month"),
         ],
       },
     ],
@@ -177,8 +174,8 @@ export function buildDashboard(T, currency, lang) {
         type: "grid",
         cards: [
           heading(T.h_monthly, "mdi:calendar-month"),
-          { ...stat(COST_TOTAL, T.this_month, "mdi:cash-multiple", "month"), tap_action: undefined },
-          { ...stat(ENERGY_TOTAL, T.this_month, "mdi:lightning-bolt", "month"), tap_action: undefined },
+          { ...total("cost", T.this_month, "mdi:cash-multiple", "month"), navigation_path: undefined },
+          { ...total("kwh", T.this_month, "mdi:lightning-bolt", "month"), navigation_path: undefined },
           monthGraph(fmt(T.cost_by_month, { cur }), "cost"),
           monthGraph(T.kwh_by_month, "kwh"),
         ],

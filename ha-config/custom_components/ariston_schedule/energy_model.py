@@ -192,18 +192,18 @@ def book(hourly: dict[str, list[float]], hours: dict[dt.datetime, list[float]],
         row[3] += x * price_exp
 
 
-def cumulative(hourly: dict[str, list[float]],
-               until: dt.datetime | None = None) -> dict[str, list[tuple[dt.datetime, float]]]:
-    """Per statistic: [(UTC hour start, running sum)], oldest first. Also energy_total / cost_total.
-
-    Every hour from one before the first booking up to `until` gets a row, also without consumption: HA takes the
-    baseline of a period's "change" from the previous hour's row. Without it the first heating hour of a day is
-    lost, and a day without heating shows as unknown instead of 0.
-    """
+def cumulative(hourly: dict[str, list[float]]) -> dict[str, list[tuple[dt.datetime, float]]]:
+    """Per statistic: [(UTC hour start, running sum)], oldest first. Also energy_total / cost_total."""
     out: dict[str, list[tuple[dt.datetime, float]]] = {k: [] for k in (*HOURLY_KEYS, "energy_total", "cost_total")}
-    rows = {dt.datetime.fromisoformat(k).astimezone(dt.timezone.utc): v for k, v in hourly.items()}
-    if not rows:
-        return out
+    sums = [0.0] * 4
+    for key in sorted(hourly, key=dt.datetime.fromisoformat):
+        start = dt.datetime.fromisoformat(key)
+        sums = [a + b for a, b in zip(sums, hourly[key])]
+        for i, name in enumerate(HOURLY_KEYS):
+            out[name].append((start, round(sums[i], 4)))
+        out["energy_total"].append((start, round(sums[0] + sums[1], 4)))
+        out["cost_total"].append((start, round(sums[2] + sums[3], 4)))
+    return out
     hour = dt.timedelta(hours=1)
     start = min(rows) - hour
     end = max(max(rows), until) if until else max(rows)

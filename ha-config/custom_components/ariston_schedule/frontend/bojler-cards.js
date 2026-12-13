@@ -3,8 +3,7 @@
  *
  * They follow the period picker (energy-date-selection on the same view), show kWh and cost per tariff
  * side by side and refresh every minute. Data: the integration's statistics booked on the hour the boiler
- * actually heated (SERIES below). buildBuckets still adds any part of the period total that hourly rows do
- * not contain to the current bucket (harmless when there is none).
+ * actually heated (SERIES below). "custom:bojler-total-card" is the Today / This month value on the home tab.
  */
 const VERSION_QUERY = new URL(import.meta.url).search;
 const { CATALOGS, languageOf } = await import(`./common.js${VERSION_QUERY}`);
@@ -43,12 +42,8 @@ function nextBucket(ms, period) {
   return d.getTime();
 }
 
-/**
- * Every bucket of [start, end) with cheap/exp kWh from long-term rows, plus the part of the period total
- * that long-term statistics do not contain yet (current hour) added to the bucket of `now`.
- * rows: {cheap: [{start, change}], exp: [...]}, totals: {cheap, exp} (whole period, incl. 5-minute data).
- */
-export function buildBuckets(start, end, period, rows, totals, now = Date.now()) {
+/** Every bucket of [start, end) with cheap/exp kWh (or cost) from the statistics rows; empty buckets stay 0. */
+export function buildBuckets(start, end, period, rows) {
   const buckets = [];
   const index = new Map();
   for (let t = bucketStart(start, period); t < end; t = nextBucket(t, period)) {
@@ -60,14 +55,24 @@ export function buildBuckets(start, end, period, rows, totals, now = Date.now())
       const i = index.get(bucketStart(r.start, period));
       if (i !== undefined) buckets[i][k] += r.change || 0;
     }
-    const known = buckets.reduce((s, b) => s + b[k], 0);
-    const live = (totals[k] || 0) - known;
-    if (live > 0.0005 && buckets.length) {
-      const i = index.get(bucketStart(Math.min(Math.max(now, start), end - 1), period));
-      buckets[i ?? buckets.length - 1][k] += live;
-    }
   }
   return buckets;
+}
+
+/**
+ * Period total per tariff = sum of the rows' changes, 0 when there are none. Not recorder/statistic_during_period
+ * (nor HA's "statistic" card, which uses it): that one takes the baseline from the previous hour's row, and there is
+ * no row for hours without heating, so it drops the first heating hour and shows nothing for an empty day.
+ */
+export function sumRows(rows) {
+  const sum = (list) => (list || []).reduce((s, r) => s + (r.change || 0), 0);
+  return { cheap: sum(rows.cheap), exp: sum(rows.exp) };
+}
+
+/** The current calendar day or month (local time). */
+export function currentRange(period, now = Date.now()) {
+  const start = bucketStart(now, period);
+  return { start, end: nextBucket(start, period) };
 }
 
 /** Nice axis maximum (1, 2, 2.5, 5 × 10^n). */
@@ -85,19 +90,6 @@ export function axis(v) {
 }
 
 // ------------------------------------------------------------------ data
-
-async function fetchTotals(hass, start, end) {
-  const call = (id) => hass.callWS({
-    type: "recorder/statistic_during_period",
-    statistic_id: id,
-    fixed_period: { start_time: new Date(start).toISOString(), end_time: new Date(end).toISOString() },
-    types: ["change"],
-  }).then((r) => r?.change || 0);
-  const [kc, kx, cc, cx] = await Promise.all([
-    call(SERIES.kwh.cheap), call(SERIES.kwh.exp), call(SERIES.cost.cheap), call(SERIES.cost.exp),
-  ]);
-  return { kwh: { cheap: kc, exp: kx }, cost: { cheap: cc, exp: cx } };
-}
 
 async function fetchRows(hass, start, end, period, ids = SERIES.kwh) {
   const res = await hass.callWS({
@@ -122,6 +114,13 @@ function defaultRange() {
   const s = new Date(); s.setDate(1); s.setHours(0, 0, 0, 0);
   const e = new Date(s); e.setMonth(e.getMonth() + 1);
   return { start: s.getTime(), end: e.getTime() };
+}
+
+async function fetchTotals(hass, start, end) {
+  const period = bucketPeriod(start, end);
+  const [kwh, cost] = await Promise.all(
+    [SERIES.kwh, SERIES.cost].map((ids) => fetchRows(hass, start, end, period, ids).then(sumRows)));
+  return { kwh, cost };
 }
 
 // ------------------------------------------------------------------ base card
@@ -300,11 +299,10 @@ export class BojlerTariffChart extends BojlerTariffCard {
   async _load(start, end) {
     const period = bucketPeriod(start, end);
     const metric = this._config.metric === "cost" ? "cost" : "kwh";
-    const [rows, totals] = await Promise.all([
-      fetchRows(this._hass, start, end, period, SERIES[metric]), fetchTotals(this._hass, start, end)]);
+    const rows = await fetchRows(this._hass, start, end, period, SERIES[metric]);
     this._period = period;
     this._metric = metric;
-    this._buckets = buildBuckets(start, end, period, rows, totals[metric]);
+    this._buckets = buildBuckets(start, end, period, rows);
   }
 
   _start() {
@@ -367,6 +365,62 @@ export class BojlerTariffChart extends BojlerTariffCard {
 
   getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
   getCardSize() { return 6; }
+}
+
+// ------------------------------------------------------------------ today / this month
+
+/** config: metric "kwh" | "cost", period "day" | "month", title, icon, navigation_path. */
+export class BojlerTotalCard extends BojlerTariffCard {
+  _start() {
+    if (this._timer || !this.isConnected) return;
+    this._timer = setInterval(() => this._refresh(), REFRESH_MS);
+    this._refresh();
+  }
+
+  async _refresh() {
+    if (!this._hass) return;
+    const cost = this._config.metric === "cost";
+    const { start, end } = currentRange(this._config.period || "day");   // follows midnight / month change
+    try {
+      const rows = await fetchRows(this._hass, start, end, bucketPeriod(start, end), SERIES[cost ? "cost" : "kwh"]);
+      const t = sumRows(rows);
+      this._value = t.cheap + t.exp;
+      this._render();
+    } catch (err) {
+      this._renderError(err);
+    }
+  }
+
+  _render() {
+    const cost = this._config.metric === "cost";
+    const unit = cost ? (this._hass?.config?.currency || "") : "kWh";
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; height: 100%; }
+        ha-card { padding: 12px 16px; height: 100%; box-sizing: border-box; cursor: pointer; }
+        .head { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+                color: var(--secondary-text-color); font-size: 14px; }
+        ha-icon { color: var(--state-icon-color); }
+        .value { font-size: 28px; line-height: 36px; margin-top: 4px; color: var(--primary-text-color); }
+        .unit { font-size: 16px; color: var(--secondary-text-color); margin-left: 4px; }
+      </style>
+      <ha-card role="button" tabindex="0">
+        <div class="head"><span>${this._config.title || ""}</span><ha-icon icon="${this._config.icon || ""}"></ha-icon></div>
+        <div class="value">${this._fmt(this._value || 0)}<span class="unit">${unit}</span></div>
+      </ha-card>`;
+    const card = this.shadowRoot.querySelector("ha-card");
+    const go = () => {
+      if (!this._config.navigation_path) return;
+      history.pushState(null, "", this._config.navigation_path);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    };
+    card.addEventListener("click", go);
+    card.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  }
+
+  getCardSize() { return 2; }
+  getGridOptions() { return { columns: 6, min_columns: 4, rows: 2 }; }
 }
 
 // ------------------------------------------------------------------ Excel report (download + refresh)
@@ -468,6 +522,7 @@ if (globalThis.customElements) {
   if (!customElements.get("bojler-tariff-table")) customElements.define("bojler-tariff-table", BojlerTariffTable);
   if (!customElements.get("bojler-tariff-chart")) customElements.define("bojler-tariff-chart", BojlerTariffChart);
   if (!customElements.get("bojler-excel-card")) customElements.define("bojler-excel-card", BojlerExcelCard);
+  if (!customElements.get("bojler-total-card")) customElements.define("bojler-total-card", BojlerTotalCard);
   window.customCards = window.customCards || [];
   for (const [type, name] of [["bojler-tariff-table", "Bojler – kWh/cost per tariff"], ["bojler-tariff-chart", "Bojler – consumption per tariff"], ["bojler-excel-card", "Bojler – Excel report"]]) {
     if (!window.customCards.some((c) => c.type === type)) window.customCards.push({ type, name });

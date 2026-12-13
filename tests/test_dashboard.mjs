@@ -53,39 +53,42 @@ console.log(`ok dashboard strategy: ${langs.length} languages, ${reference.lengt
 
 // ---- live tariff cards: pure helpers
 const cards = await import(pathToFileURL(path.join(dir, "bojler-cards.js")).href + "?v=test");
-const { bucketPeriod, buildBuckets, niceMax, bucketStart, axis, monthsRange } = cards;
+const { bucketPeriod, buildBuckets, niceMax, bucketStart, axis, monthsRange, sumRows, currentRange } = cards;
 const day = new Date(2026, 10, 23).getTime();
 assert.equal(bucketPeriod(day, day + 86_400_000), "hour");
 assert.equal(bucketPeriod(day, day + 30 * 86_400_000), "day");
 assert.equal(bucketPeriod(day, day + 365 * 86_400_000), "month");
 assert.deepEqual([0.4, 2.35, 12, 154].map(niceMax), [0.5, 2.5, 20, 200]);
 
-// today, hourly: long-term rows up to 21h; 1.275 kWh (expensive) counted at 22:08 is only in the period total
+// today, hourly: rows only for the hours with heating, the rest of the buckets stay 0
 const h = (n) => day + n * 3_600_000;
-const rows = { cheap: [{ start: h(4), change: 2.35 }], exp: [] };
-const b = buildBuckets(day, day + 86_400_000, "hour", rows, { cheap: 2.35, exp: 1.275 }, h(22) + 600_000);
+const rows = { cheap: [{ start: h(5), change: 1.315 }, { start: h(6), change: 0.985 }], exp: [] };
+const b = buildBuckets(day, day + 86_400_000, "hour", rows);
 assert.equal(b.length, 24);
-assert.equal(b[4].cheap, 2.35);
-assert.equal(b[22].exp, 1.275);                         // live remainder lands in the current hour
-assert.equal(b.reduce((s, x) => s + x.cheap + x.exp, 0), 3.625);
-// a month view puts the same remainder into today's bar
+assert.equal(b[5].cheap, 1.315);
+assert.equal(b[4].cheap, 0);
+// totals count every row (the first heating hour of the day too); no rows → 0, not unknown
+assert.ok(Math.abs(sumRows(rows).cheap - 2.3) < 1e-9);
+assert.deepEqual(sumRows({ cheap: [], exp: [] }), { cheap: 0, exp: 0 });
+assert.deepEqual(currentRange("day", h(8)), { start: day, end: new Date(2026, 10, 24).getTime() });
+assert.deepEqual(currentRange("month", h(8)),
+  { start: new Date(2026, 10, 1).getTime(), end: new Date(2026, 11, 1).getTime() });
 const m0 = new Date(2026, 10, 1).getTime(), m1 = new Date(2026, 11, 1).getTime();
-const bm = buildBuckets(m0, m1, "day", { cheap: [], exp: [{ start: day - 86_400_000, change: 10 }] }, { cheap: 0, exp: 11.275 }, h(22));
+const bm = buildBuckets(m0, m1, "day", { cheap: [], exp: [{ start: day - 86_400_000, change: 10 }] });
 assert.equal(bm.length, 30);
 assert.equal(bm[21].exp, 10);
-assert.ok(Math.abs(bm[22].exp - 1.275) < 1e-9);
 assert.equal(bucketStart(h(22) + 600_000, "day"), day);
 assert.deepEqual(axis(2.35), { step: 1, max: 3 });
 assert.deepEqual(axis(11.275), { step: 5, max: 15 });
 assert.deepEqual(axis(154), { step: 50, max: 200 });
-// monthly charts: last 12 months incl. the current one, one bucket per month, live remainder in this month
+// monthly charts: last 12 months incl. the current one, one bucket per month
 const r12 = monthsRange(12, h(22));
 assert.equal(new Date(r12.start).getMonth(), 11);            // December 2025
 assert.equal(new Date(r12.end).getTime(), m1);                // 1 December 2026
 assert.equal(bucketPeriod(r12.start, r12.end), "month");
-const by = buildBuckets(r12.start, r12.end, "month", { cheap: [], exp: [{ start: m0, change: 140 }] }, { cheap: 0, exp: 157.85 }, h(22));
+const by = buildBuckets(r12.start, r12.end, "month", { cheap: [], exp: [{ start: m0, change: 140 }] });
 assert.equal(by.length, 12);
-assert.ok(Math.abs(by[11].exp - 157.85) < 1e-9);
+assert.equal(by[11].exp, 140);
 console.log("ok live tariff card helpers");
 
 // ---- Excel card helpers
