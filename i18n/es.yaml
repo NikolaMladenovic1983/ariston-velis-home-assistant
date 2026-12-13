@@ -170,7 +170,9 @@ dashboard:
   apply_confirm: ¿Escribir en el termo el programa del formulario? Antes de escribir se hace una copia de seguridad.
   undo: Restaurar anterior
   undo_confirm: ¿Restaurar el programa tal como estaba antes del último cambio?
-  h_prices: Precios de la electricidad
+  h_prices: "Precios de la luz y tarifa barata"
+  cheap_from: "Tarifa barata desde (hora)"
+  cheap_to: "Tarifa barata hasta (hora)"
   price_cheap: "Tarifa valle ({cur}/kWh)"
   price_expensive: "Tarifa punta ({cur}/kWh)"
   price_note: Un precio nuevo se aplica al consumo contabilizado desde el momento del cambio; los importes ya contabilizados no cambian.

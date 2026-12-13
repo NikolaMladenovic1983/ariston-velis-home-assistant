@@ -170,7 +170,9 @@ dashboard:
   apply_confirm: Écrire le programme du formulaire dans le chauffe-eau ? Une sauvegarde est faite avant l'écriture.
   undo: Restaurer le précédent
   undo_confirm: Restaurer le programme tel qu'il était avant la dernière modification ?
-  h_prices: Prix de l'électricité
+  h_prices: "Prix de l'électricité et heures creuses"
+  cheap_from: "Heures creuses à partir de (heure)"
+  cheap_to: "Heures creuses jusqu'à (heure)"
   price_cheap: "Heures creuses ({cur}/kWh)"
   price_expensive: "Heures pleines ({cur}/kWh)"
   price_note: Un nouveau prix s'applique à la consommation comptée à partir de la modification ; les montants déjà comptés ne changent pas.

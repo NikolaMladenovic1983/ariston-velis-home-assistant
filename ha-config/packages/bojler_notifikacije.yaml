@@ -65,7 +65,7 @@ automation:
   - id: bojler_greje_skupa_tarifa
     alias: Bojler – heating in the expensive tariff
     description: >
-      Warn if the boiler heats outside the cheap tariff (06–24h) for 10 min and it is not manual heating
+      Warn if the boiler heats outside the cheap tariff (hours set on the dashboard) for 10 min and it is not manual heating
       (MANUAL/BOOST). At most once every 3 h.
     mode: single
     triggers:
@@ -74,8 +74,13 @@ automation:
         to: "on"
         for: "00:10:00"
     conditions:
-      - condition: time
-        after: "06:00:00"
+      - condition: template
+        value_template: >-
+          {% set s = states('input_number.struja_jeftina_od') | int(0) %}
+          {% set e = states('input_number.struja_jeftina_do') | int(6) %}
+          {% set h = now().hour %}
+          {% set cheap = (s <= h and h < e) if s < e else (h >= s or h < e) %}
+          {{ not cheap }}
       - condition: state
         entity_id: switch.bojler_rucno_grejanje
         state: "off"

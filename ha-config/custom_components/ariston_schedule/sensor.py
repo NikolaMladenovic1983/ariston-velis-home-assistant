@@ -17,7 +17,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import schedule_model as sm
-from .const import CONF_CHEAP_END, CONF_CHEAP_START, DEFAULT_CHEAP_END, DEFAULT_CHEAP_START, DOMAIN
+from .const import DOMAIN
 from .coordinator import AristonScheduleCoordinator
 
 
@@ -75,8 +75,7 @@ class _Base(CoordinatorEntity[AristonScheduleCoordinator], SensorEntity):
         )
 
     def _cheap_hours(self) -> tuple[int, int]:
-        o = self.coordinator.config_entry.options
-        return o.get(CONF_CHEAP_START, DEFAULT_CHEAP_START), o.get(CONF_CHEAP_END, DEFAULT_CHEAP_END)
+        return self.coordinator.cheap_hours()
 
     def _is_cheap(self, hour: int) -> bool:
         return self.coordinator.is_cheap_hour(hour)

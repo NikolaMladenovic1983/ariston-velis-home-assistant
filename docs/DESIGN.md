@@ -103,6 +103,11 @@ cannot be used for the Energy dashboard either.
    - Only if no heating time is known at all (for example HA was down) is the batch booked on the current
      hour and its tariff.
    - `tests/test_energy_model.py::test_real_24_to_26_nov` replays the real batches and heating sessions.
+   - **Cheap-tariff hours** are two dashboard helpers (`input_number.struja_jeftina_od/do`, Settings tab), not
+     integration options. A tariff hour is wholly cheap or expensive, so a change re-books the hourly ledger
+     (`energy_model.retariff`): moved hours are priced with the current price of their new tariff, unchanged
+     hours keep their booked cost. Totals and the imported statistics are rebuilt; the check runs on every
+     start and whenever a helper changes.
 3. **Cost.** kWh × tariff price **at the moment of counting** (from `input_number` helpers). It is stored in
    the ledger (`.storage/ariston_schedule.<gw>.energy`), so it never resets on restart. Energy's own
    `*_cost` sensors do reset, which broke a template that summed them.

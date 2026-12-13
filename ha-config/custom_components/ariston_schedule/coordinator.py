@@ -11,7 +11,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -22,8 +22,6 @@ from . import schedule_model as sm
 from .api import AristonApiError, AristonScheduleApi
 from .const import (
     BACKUP_DIR_NAME,
-    CONF_CHEAP_END,
-    CONF_CHEAP_START,
     CONF_GW,
     CONF_HEATING_ENTITY,
     CONF_PRICE_CHEAP,
@@ -34,6 +32,8 @@ from .const import (
     DEFAULT_PRICE_CHEAP,
     DEFAULT_PRICE_EXPENSIVE,
     DOMAIN,
+    HELPER_CHEAP_END,
+    HELPER_CHEAP_START,
     MAX_BACKUPS,
     SCAN_INTERVAL,
     translated_error,
@@ -64,13 +64,51 @@ class AristonScheduleCoordinator(DataUpdateCoordinator[ScheduleData]):
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{self.gw}.energy")
         self._ledger: dict[str, Any] | None = None
         self.export_info: dict[str, Any] = {}
-        self._stats_pushed = False  # all hours are (re-)imported once after start-up
+        self._stats_until: dt.datetime | None = None  # None: all hours are (re-)imported (after start-up)
+
+    def cheap_hours(self) -> tuple[int, int]:
+        """Cheap tariff [start, end) in hours, from the dashboard helpers (defaults 0–6 while they are unknown)."""
+        def _hour(entity: str, default: int, top: int) -> int:
+            st = self.hass.states.get(entity)
+            try:
+                return min(top, max(0, int(float(st.state)))) if st else default
+            except (TypeError, ValueError):
+                return default
+        return (_hour(HELPER_CHEAP_START, DEFAULT_CHEAP_START, 23),
+                _hour(HELPER_CHEAP_END, DEFAULT_CHEAP_END, 24))
 
     def is_cheap_hour(self, hour: int) -> bool:
-        o = self.config_entry.options
-        start = o.get(CONF_CHEAP_START, DEFAULT_CHEAP_START)
-        end = o.get(CONF_CHEAP_END, DEFAULT_CHEAP_END)
+        start, end = self.cheap_hours()
         return start <= hour < end if start < end else (hour >= start or hour < end)
+
+    @callback
+    def async_track_tariff(self) -> None:
+        """Re-check the tariff split as soon as the cheap-tariff hours are changed on the dashboard."""
+        @callback
+        def _changed(event: Event[EventStateChangedData]) -> None:
+            self.hass.async_create_task(self.async_request_refresh())
+
+        self.config_entry.async_on_unload(
+            async_track_state_change_event(self.hass, [HELPER_CHEAP_START, HELPER_CHEAP_END], _changed))
+
+    @callback
+    def async_track_hours(self) -> None:
+        """Add the statistics row of every new hour, also when the consumption poll fails."""
+        @callback
+        def _tick(_now: dt.datetime) -> None:
+            if self._stats_until is not None:  # the first successful update has imported the history
+                self._push_statistics(self._ledger)
+
+        self.config_entry.async_on_unload(async_track_time_change(self.hass, _tick, minute=0, second=5))
+
+    def _push_statistics(self, led: dict[str, Any], changed_from: str | None = None) -> None:
+        """Import the hours that are new or changed since the last push, up to the current hour."""
+        hour = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+        since = self._stats_until
+        if since and changed_from:
+            since = min(since, dt.datetime.fromisoformat(changed_from))
+        energy_stats.async_push(self.hass, led["hourly"], hour, since)
+        self._stats_until = hour
 
     # ---------------- energy ledger ----------------
     # energy_model.py explains why the hourly series cannot be mapped to wall-clock hours.
@@ -153,6 +191,8 @@ class AristonScheduleCoordinator(DataUpdateCoordinator[ScheduleData]):
             _LOGGER.info("Energy ledger v2 started: %s", {k: led[k] for k in ("total", "cheap", "expensive")})
         if "hourly" not in led:  # v0.3: book on heating hours + corrected tariff split (once, from history)
             await self._async_rebuild_hourly(led)
+        if led.get("tariff") != list(self.cheap_hours()):  # first run, or the cheap-tariff hours were changed
+            await self._async_retariff(led)
         kwh, shift = em.new_energy(led["prev_series"], cur)
         last_seen = dt.datetime.fromisoformat(led["last_seen"]) if led.get("last_seen") else None
         changed_from: str | None = None
@@ -190,13 +230,22 @@ class AristonScheduleCoordinator(DataUpdateCoordinator[ScheduleData]):
         led["prev_series"] = list(cur)
         led["last_seen"] = now.isoformat()
         await self._store.async_save(led)
-        if changed_from or not self._stats_pushed:
-            energy_stats.async_push(self.hass, led["hourly"], changed_from if self._stats_pushed else None)
-            self._stats_pushed = True
+        self._push_statistics(led, changed_from)
         return {k: round(led[k], 3) for k in ("total", "cheap", "expensive")} | {
             "cost_cheap": round(led["cost_cheap"], 2),
             "cost_expensive": round(led["cost_expensive"], 2),
         }
+
+    async def _async_retariff(self, led: dict[str, Any]) -> None:
+        """Re-split the already booked hours by the current cheap-tariff hours; totals and statistics follow."""
+        moved = em.retariff(led["hourly"], self.is_cheap_hour, self._price("cheap"), self._price("expensive"),
+                            dt_util.as_local)
+        led.update(em.totals(led["hourly"]))
+        led["tariff"] = list(self.cheap_hours())
+        _LOGGER.info("Cheap tariff %s–%s: %d hours re-booked", *led["tariff"], moved)
+        self._stats_until = None  # all hours: the imported values are replaced
+        self._push_statistics(led)
+        await self._store.async_save(led)
 
     async def _async_rebuild_hourly(self, led: dict[str, Any]) -> None:
         """Migration to v0.3: rebuild the per-hour ledger and the tariff split from what is recorded.

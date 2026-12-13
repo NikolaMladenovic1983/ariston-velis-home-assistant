@@ -285,6 +285,8 @@ export function buildDashboard(T, currency, lang) {
             entities: [
               { entity: "input_number.struja_cena_jeftina", name: fmt(T.price_cheap, { cur }) },
               { entity: "input_number.struja_cena_skupa", name: fmt(T.price_expensive, { cur }) },
+              { entity: "input_number.struja_jeftina_od", name: T.cheap_from, icon: "mdi:clock-start" },
+              { entity: "input_number.struja_jeftina_do", name: T.cheap_to, icon: "mdi:clock-end" },
               { entity: "input_select.bojler_jezik", name: T.notify_language, icon: "mdi:translate" },
             ],
           },

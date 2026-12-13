@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from . import xlsx_writer as xw
 from .energy_stats import statistic_id
-from .const import CONF_CHEAP_END, CONF_CHEAP_START, DEFAULT_CHEAP_END, DEFAULT_CHEAP_START, DOMAIN
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 # key -> statistic (booked on the hour the boiler heated, see energy_stats.py)
@@ -110,8 +110,7 @@ async def async_export(hass: HomeAssistant, coord) -> dict[str, Any]:
     T = texts["excel"]
     led = coord._ledger or {}
     prices = led.get("prices", {})
-    o = coord.config_entry.options
-    cs, ce = o.get(CONF_CHEAP_START, DEFAULT_CHEAP_START), o.get(CONF_CHEAP_END, DEFAULT_CHEAP_END)
+    cs, ce = coord.cheap_hours()
 
     sheets = [
         xw.Sheet(T["sheet_month"], _columns(xw.Column(T["col_month"], "month", 16), T, cur),

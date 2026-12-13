@@ -192,15 +192,89 @@ def book(hourly: dict[str, list[float]], hours: dict[dt.datetime, list[float]],
         row[3] += x * price_exp
 
 
-def cumulative(hourly: dict[str, list[float]]) -> dict[str, list[tuple[dt.datetime, float]]]:
-    """Per statistic: [(UTC hour start, running sum)], oldest first. Also energy_total / cost_total."""
+def cumulative(hourly: dict[str, list[float]],
+               until: dt.datetime | None = None) -> dict[str, list[tuple[dt.datetime, float]]]:
+    """Per statistic: [(UTC hour start, running sum)], oldest first. Also energy_total / cost_total.
+
+    Every hour from one before the first booking up to `until` gets a row, also without consumption: HA takes the
+    baseline of a period's "change" from the previous hour's row. Without it the first heating hour of a day is
+    lost, and a day without heating shows as unknown instead of 0.
+    """
     out: dict[str, list[tuple[dt.datetime, float]]] = {k: [] for k in (*HOURLY_KEYS, "energy_total", "cost_total")}
+    rows = {dt.datetime.fromisoformat(k).astimezone(dt.timezone.utc): v for k, v in hourly.items()}
+    if not rows:
+        return out
+    hour = dt.timedelta(hours=1)
+    start = min(rows) - hour
+    end = max(max(rows), until) if until else max(rows)
     sums = [0.0] * 4
-    for key in sorted(hourly, key=dt.datetime.fromisoformat):
-        start = dt.datetime.fromisoformat(key)
-        sums = [a + b for a, b in zip(sums, hourly[key])]
+    while start <= end:
+        sums = [a + b for a, b in zip(sums, rows.get(start, (0.0, 0.0, 0.0, 0.0)))]
         for i, name in enumerate(HOURLY_KEYS):
             out[name].append((start, round(sums[i], 4)))
         out["energy_total"].append((start, round(sums[0] + sums[1], 4)))
         out["cost_total"].append((start, round(sums[2] + sums[3], 4)))
+        start += hour
     return out
+
+
+def totals(hourly: dict[str, list[float]]) -> dict[str, float]:
+    """Ledger totals (kWh and cost per tariff) as the sum of the hourly rows."""
+    return {
+        "cheap": sum(r[0] for r in hourly.values()),
+        "expensive": sum(r[1] for r in hourly.values()),
+        "cost_cheap": sum(r[2] for r in hourly.values()),
+        "cost_expensive": sum(r[3] for r in hourly.values()),
+    }
+
+
+def retariff(hourly: dict[str, list[float]], is_cheap: Callable[[int], bool], p_cheap: float, p_exp: float,
+             to_local: Callable[[dt.datetime], dt.datetime]) -> int:
+    """Move hours to the tariff they now belong to (after the cheap-tariff hours changed). Returns hours moved.
+
+    Every hour is wholly in one tariff, so its kWh move as a whole. A moved hour is priced with the price of its
+    new tariff now; hours that stay keep the cost they were booked with.
+    """
+    moved = 0
+    for key, row in list(hourly.items()):
+        c, x = row[0], row[1]
+        k = c + x
+        if k <= EPS:
+            continue
+        cheap_now = is_cheap(to_local(dt.datetime.fromisoformat(key)).hour)
+        if (cheap_now and x <= EPS) or (not cheap_now and c <= EPS):
+            continue
+        hourly[key] = [k, 0.0, k * p_cheap, 0.0] if cheap_now else [0.0, k, 0.0, k * p_exp]
+        moved += 1
+    return moved
+
+
+def totals(hourly: dict[str, list[float]]) -> dict[str, float]:
+    """Ledger totals (kWh and cost per tariff) as the sum of the hourly rows."""
+    return {
+        "cheap": sum(r[0] for r in hourly.values()),
+        "expensive": sum(r[1] for r in hourly.values()),
+        "cost_cheap": sum(r[2] for r in hourly.values()),
+        "cost_expensive": sum(r[3] for r in hourly.values()),
+    }
+
+
+def retariff(hourly: dict[str, list[float]], is_cheap: Callable[[int], bool], p_cheap: float, p_exp: float,
+             to_local: Callable[[dt.datetime], dt.datetime]) -> int:
+    """Move hours to the tariff they now belong to (after the cheap-tariff hours changed). Returns hours moved.
+
+    Every hour is wholly in one tariff, so its kWh move as a whole. A moved hour is priced with the price of its
+    new tariff now; hours that stay keep the cost they were booked with.
+    """
+    moved = 0
+    for key, row in list(hourly.items()):
+        c, x = row[0], row[1]
+        k = c + x
+        if k <= EPS:
+            continue
+        cheap_now = is_cheap(to_local(dt.datetime.fromisoformat(key)).hour)
+        if (cheap_now and x <= EPS) or (not cheap_now and c <= EPS):
+            continue
+        hourly[key] = [k, 0.0, k * p_cheap, 0.0] if cheap_now else [0.0, k, 0.0, k * p_exp]
+        moved += 1
+    return moved

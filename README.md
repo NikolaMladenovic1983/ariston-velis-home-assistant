@@ -105,7 +105,8 @@ Then, in Home Assistant:
 4. **`secrets.yaml`.** Set `bojler_notify` to your phone's notify action
    (`notify.mobile_app_<device>`). If you don't want Google Home, delete `packages/bojler_google.yaml`.
 5. **Electricity prices.** Enter them on the dashboard: Podešavanja → Cene struje (price per kWh).
-   The cheap-tariff hours are set in the integration's options (default 00:00–06:00).
+   The cheap-tariff hours are set on the same tab ("Cheap tariff from / until", default 00:00–06:00). A change
+   re-books the energy already counted by the new hours, and the statistics, Excel report and notifications follow.
 6. **Energy dashboard.** Add two grid sources (statistics booked on the hour the boiler actually heated):
    - `ariston_schedule:energy_cheap` with cost `ariston_schedule:cost_cheap`
    - `ariston_schedule:energy_expensive` with cost `ariston_schedule:cost_expensive`

@@ -175,7 +175,9 @@ dashboard:
   apply_confirm: Write the schedule from the form to the boiler? A backup is made before writing.
   undo: Restore previous
   undo_confirm: Restore the schedule as it was before the last change?
-  h_prices: Electricity prices
+  h_prices: "Electricity prices and tariff hours"
+  cheap_from: "Cheap tariff from (hour)"
+  cheap_to: "Cheap tariff until (hour)"
   price_cheap: "Cheap tariff ({cur}/kWh)"
   price_expensive: "Expensive tariff ({cur}/kWh)"
   price_note: A new price applies to consumption counted from the moment of the change; amounts already counted do not change.

@@ -168,10 +168,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: AristonScheduleConfigEnt
     coordinator = AristonScheduleCoordinator(hass, entry, api)
     await coordinator.async_start_heat_tracking()
     await coordinator.async_load_export_info()
+    coordinator.async_track_tariff()
+    coordinator.async_track_hours()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_reload_on_options))
 
     # Excel report: shortly after start-up and every hour (after the consumption has been counted)
     async def _export(_now=None) -> None:
@@ -183,10 +184,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: AristonScheduleConfigEnt
     entry.async_on_unload(async_call_later(hass, 90, _export))
     entry.async_on_unload(async_track_time_change(hass, _export, minute=7, second=0))
     return True
-
-
-async def _reload_on_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: AristonScheduleConfigEntry) -> bool:

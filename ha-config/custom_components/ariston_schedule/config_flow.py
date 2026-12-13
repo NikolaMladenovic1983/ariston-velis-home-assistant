@@ -5,20 +5,12 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import AristonApiError, AristonAuthError, AristonScheduleApi
-from .const import (
-    CONF_CHEAP_END,
-    CONF_CHEAP_START,
-    CONF_GW,
-    DEFAULT_CHEAP_END,
-    DEFAULT_CHEAP_START,
-    DOMAIN,
-)
+from .const import CONF_GW, DOMAIN
 
 USER_SCHEMA = vol.Schema({vol.Required(CONF_USERNAME): str, vol.Required(CONF_PASSWORD): str})
 
@@ -67,24 +59,3 @@ class AristonScheduleConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(
             title=f"Ariston Velis {self._plants[gw]}", data={**self._creds, CONF_GW: gw}
         )
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return AristonScheduleOptionsFlow()
-
-
-class AristonScheduleOptionsFlow(OptionsFlow):
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        opts = self.config_entry.options
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_CHEAP_START, default=opts.get(CONF_CHEAP_START, DEFAULT_CHEAP_START)):
-                    vol.All(vol.Coerce(int), vol.Range(min=0, max=23)),
-                vol.Required(CONF_CHEAP_END, default=opts.get(CONF_CHEAP_END, DEFAULT_CHEAP_END)):
-                    vol.All(vol.Coerce(int), vol.Range(min=0, max=24)),
-            }
-        )
-        return self.async_show_form(step_id="init", data_schema=schema)

@@ -192,10 +192,38 @@ def test_hourly_book_and_cumulative():
     em.book(hourly, {d(26, 4): [1.0, 0.0]}, 3.5, 14)                 # late batch adds to an earlier hour
     assert list(hourly) == ["2026-11-25T22:00:00+00:00", "2026-11-26T02:00:00+00:00", "2026-11-26T03:00:00+00:00"]
     c = em.cumulative(hourly)
-    assert [v for _, v in c["energy_total"]] == [0.975, 1.375, 2.525]
-    assert [v for _, v in c["energy_cheap"]] == [0.0, 0.4, 1.55]
+    # one zero row before the first booking (baseline), then every hour, also without consumption
+    assert [v for _, v in c["energy_total"]] == [0.0, 0.975, 0.975, 0.975, 0.975, 1.375, 2.525]
+    assert [v for _, v in c["energy_cheap"]] == [0.0, 0.0, 0.0, 0.0, 0.0, 0.4, 1.55]
     assert approx(c["cost_total"][-1][1], 0.975 * 14 + 1.55 * 3.5)
-    assert c["energy_total"][0][0] == dt.datetime(2026, 11, 25, 22, tzinfo=dt.UTC)
+    assert c["energy_total"][0][0] == dt.datetime(2026, 11, 25, 21, tzinfo=dt.UTC)
+
+
+def test_cumulative_fills_hours_up_to_now():
+    """HA computes a day's change from the previous hour's row: it must exist, also on days without heating."""
+    hourly = {}
+    em.book(hourly, {d(26, 3): [1.3, 0.0]}, 3.5, 14)
+    now = dt.datetime(2026, 11, 27, 9, tzinfo=dt.UTC)
+    rows = em.cumulative(hourly, now)["energy_total"]
+    assert rows[-1] == (now, 1.3)
+    assert all(b[0] - a[0] == dt.timedelta(hours=1) for a, b in zip(rows, rows[1:]))
+    assert em.cumulative({}, now)["energy_total"] == []
+
+
+def test_retariff_moves_hours_when_cheap_window_changes():
+    hourly = {}
+    em.book(hourly, {t(5): [1.0, 0.0], t(22): [0.0, 0.5]}, 3.5, 14)          # 05:00 cheap, 22:00 expensive
+    to_local = lambda x: x.astimezone(TZ)
+    assert em.retariff(hourly, lambda h: 0 <= h < 6, 3.5, 14, to_local) == 0  # same window: nothing moves
+    assert em.retariff(hourly, lambda h: 0 <= h < 4, 3.5, 14, to_local) == 1  # 05:00 is expensive now
+    tot = em.totals(hourly)
+    assert approx(tot["cheap"], 0) and approx(tot["expensive"], 1.5)
+    assert approx(tot["cost_expensive"], 14 * 1.0 + 14 * 0.5)                 # moved hour priced at the new tariff
+    # wrapping window 22–06: 22:00 becomes cheap, 05:00 is cheap again
+    assert em.retariff(hourly, lambda h: h >= 22 or h < 6, 3.5, 14, to_local) == 2
+    tot = em.totals(hourly)
+    assert approx(tot["cheap"], 1.5) and approx(tot["expensive"], 0)
+    assert approx(tot["cost_cheap"], 3.5 * 1.0 + 3.5 * 0.5)
 
 
 if __name__ == "__main__":

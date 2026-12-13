@@ -171,7 +171,9 @@ dashboard:
   apply_confirm: Upisati raspored iz formulara u bojler? Pre upisa se pravi rezervna kopija.
   undo: Vrati prethodni
   undo_confirm: Vratiti raspored kakav je bio pre poslednje izmene?
-  h_prices: Cene struje
+  h_prices: "Cene struje i jeftina tarifa"
+  cheap_from: "Jeftina tarifa od (sat)"
+  cheap_to: "Jeftina tarifa do (sat)"
   price_cheap: "Jeftina tarifa ({cur}/kWh)"
   price_expensive: "Skupa tarifa ({cur}/kWh)"
   price_note: Nova cena važi za potrošnju obračunatu od trenutka izmene; ranije obračunati iznosi se ne menjaju.

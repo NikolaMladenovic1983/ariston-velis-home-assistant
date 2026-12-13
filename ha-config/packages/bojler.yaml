@@ -57,6 +57,23 @@ input_number:
     unit_of_measurement: "°C"
     mode: slider
     icon: mdi:thermometer
+  # Cheap-tariff hours (Settings tab): the tariff split, statistics, Excel and notifications follow them
+  struja_jeftina_od:
+    name: Jeftina tarifa – od (sat)
+    min: 0
+    max: 23
+    step: 1
+    unit_of_measurement: "h"
+    mode: box
+    icon: mdi:clock-start
+  struja_jeftina_do:
+    name: Jeftina tarifa – do (sat)
+    min: 0
+    max: 24
+    step: 1
+    unit_of_measurement: "h"
+    mode: box
+    icon: mdi:clock-end
   # Electricity prices per kWh (all-inclusive, from the bill); the integration prices every counted kWh with them
   struja_cena_jeftina:
     name: Cena struje – jeftina tarifa

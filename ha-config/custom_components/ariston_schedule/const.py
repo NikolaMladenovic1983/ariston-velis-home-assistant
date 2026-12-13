@@ -6,8 +6,9 @@ API_URL = "https://www.ariston-net.remotethermo.com/api/v2/"
 USER_AGENT = "RestSharp/106.11.7.0"
 
 CONF_GW = "gateway_id"
-CONF_CHEAP_START = "cheap_start_hour"
-CONF_CHEAP_END = "cheap_end_hour"
+# Cheap-tariff hours are set on the dashboard (Settings tab) as two helpers; defaults = 00:00–06:00.
+HELPER_CHEAP_START = "input_number.struja_jeftina_od"
+HELPER_CHEAP_END = "input_number.struja_jeftina_do"
 DEFAULT_CHEAP_START = 0  # jeftina tarifa od 00:00
 DEFAULT_CHEAP_END = 6    # do 06:00
 CONF_HEATING_ENTITY = "heating_entity"

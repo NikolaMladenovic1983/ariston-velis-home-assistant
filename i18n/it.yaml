@@ -170,7 +170,9 @@ dashboard:
   apply_confirm: Scrivere nello scaldabagno il programma del modulo? Prima della scrittura viene creato un backup.
   undo: Ripristina precedente
   undo_confirm: Ripristinare il programma com'era prima dell'ultima modifica?
-  h_prices: Prezzi dell'elettricità
+  h_prices: "Prezzi dell'energia e fascia economica"
+  cheap_from: "Fascia economica dalle (ora)"
+  cheap_to: "Fascia economica fino alle (ora)"
   price_cheap: "Fascia economica ({cur}/kWh)"
   price_expensive: "Fascia piena ({cur}/kWh)"
   price_note: Un nuovo prezzo vale per il consumo conteggiato dal momento della modifica; gli importi già conteggiati non cambiano.

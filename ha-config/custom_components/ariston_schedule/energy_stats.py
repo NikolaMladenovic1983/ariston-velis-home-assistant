@@ -30,11 +30,11 @@ def statistic_id(name: str) -> str:
     return f"{DOMAIN}:{name}"
 
 
-def async_push(hass: HomeAssistant, hourly: dict[str, list[float]], since_key: str | None = None) -> None:
-    """(Re-)import all hours from `since_key` on (all hours when None)."""
+def async_push(hass: HomeAssistant, hourly: dict[str, list[float]], until: em.dt.datetime,
+               since: em.dt.datetime | None = None) -> None:
+    """(Re-)import the hours `since`..`until` (from the first booking when `since` is None)."""
     currency = hass.config.currency
-    since = em.dt.datetime.fromisoformat(since_key) if since_key else None
-    for name, rows in em.cumulative(hourly).items():
+    for name, rows in em.cumulative(hourly, until).items():
         energy = name.startswith("energy")
         meta: StatisticMetaData = {
             "source": DOMAIN,

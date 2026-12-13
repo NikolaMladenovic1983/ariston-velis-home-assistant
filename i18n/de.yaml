@@ -170,7 +170,9 @@ dashboard:
   apply_confirm: Den Zeitplan aus dem Formular in den Boiler schreiben? Vorher wird eine Sicherung erstellt.
   undo: Vorherigen wiederherstellen
   undo_confirm: Den Zeitplan wie vor der letzten Änderung wiederherstellen?
-  h_prices: Strompreise
+  h_prices: "Strompreise und Tarifzeiten"
+  cheap_from: "Günstiger Tarif ab (Stunde)"
+  cheap_to: "Günstiger Tarif bis (Stunde)"
   price_cheap: "Niedertarif ({cur}/kWh)"
   price_expensive: "Hochtarif ({cur}/kWh)"
   price_note: Ein neuer Preis gilt für den Verbrauch, der ab dem Zeitpunkt der Änderung erfasst wird; bereits erfasste Beträge ändern sich nicht.
